@@ -5,6 +5,8 @@ import { CATALOG_URL } from "./catalog.js";
 import { display, h, led, screws, sectionLine } from "./dom.js";
 import { t } from "./i18n/index.js";
 import type { FeedbackKind } from "./feedback.js";
+import type { FbActions, FbContext, FbState, GhView } from "./feedbackForm.js";
+import { connectBox, feedbackPanel } from "./feedbackForm.js";
 import type { Job } from "./install.js";
 import { formatsToInstall, targetOf } from "./install.js";
 import type { PluginView, Settings } from "./state.js";
@@ -15,7 +17,7 @@ export type Filter = "all" | "installed" | "updates" | "new";
 /** The dialog that is open (only one at a time). */
 export type Dialog =
   | { kind: "replace"; view: PluginView }
-  | { kind: "update"; views: PluginView[]; mode: "update" | "reinstall" }
+  | { kind: "update"; views: PluginView[]; mode: "update" | "reinstall" | "install" }
   | { kind: "whatsNew"; view: PluginView }
   | { kind: "remove"; views: PluginView[]; all: boolean };
 
@@ -35,9 +37,19 @@ export interface ViewState {
   menu: string | null;
   /** open DAWs (null = unknown, e.g. outside the app) */
   daws: string[] | null;
+  /** the feedback form (0.5.0), null = closed */
+  fb: FbState | null;
+  /** GitHub connection for feedback */
+  gh: GhView;
+  /** "macOS 26.1 (Apple Silicon)" or null */
+  os: string | null;
+  /** a newer Central on GitHub (feedback #3), null = none / not checked */
+  centralUpdate: { version: string; url: string; asset: string | null } | null;
+  /** "Later" clicked: no banner until the next start */
+  centralUpdateHidden: boolean;
 }
 
-export interface Actions {
+export interface Actions extends FbActions {
   setFilter(f: Filter): void;
   setSearch(s: string): void;
   openSettings(open: boolean): void;
@@ -46,6 +58,11 @@ export interface Actions {
   install(v: PluginView): void;
   update(v: PluginView): void;
   updateAll(): void;
+  /** every plug-in that is not on this computer yet (feedback #2) */
+  installAll(): void;
+  /** opens the release page of the newer Central */
+  centralDownload(): void;
+  centralLater(): void;
   reinstall(v: PluginView): void;
   whatsNew(v: PluginView): void;
   remove(v: PluginView): void;
@@ -54,7 +71,7 @@ export interface Actions {
   answer(ok: boolean): void;
   cancelInstall(): void;
   toggleMenu(id: string | null): void;
-  /** without a plug-in: about Central itself */
+  /** opens the feedback form; without a plug-in: about Central itself */
   feedback(kind: FeedbackKind, v?: PluginView): void;
 }
 
@@ -99,16 +116,24 @@ function button(label: string, kind: "primary" | "secondary" | "unlit" | "danger
 }
 
 // ---- parts --------------------------------------------------------------------------------------------------------
+export const installable = (views: PluginView[]): PluginView[] => views.filter((v) => v.status === "not-installed");
+
 function header(s: ViewState, a: Actions): HTMLElement {
   const n = counts(s.views).updates;
+  const missing = installable(s.views).length;
   return h(
     "header",
     { class: "panel brushed head" },
     h(
       "div",
       { class: "wordmark" },
-      h("h1", {}, h("span", { class: "light" }, `${t("app.wordmark.light")} `), h("b", {}, t("app.wordmark.bold"))),
-      h("div", { class: "subtitle" }, t("app.subtitle")),
+      h("img", { class: "head-logo", src: "icon.png", alt: "", draggable: "false" }),
+      h(
+        "div",
+        {},
+        h("h1", {}, h("span", { class: "light" }, `${t("app.wordmark.light")} `), h("b", {}, t("app.wordmark.bold"))),
+        h("div", { class: "subtitle" }, t("app.subtitle")),
+      ),
     ),
     h(
       "div",
@@ -126,6 +151,7 @@ function header(s: ViewState, a: Actions): HTMLElement {
         ],
       ),
       h("div", { class: "labelled" }, h("span", { class: "tiny-label" }, t("header.updates")), display(t("header.ready", { n }), n ? "amber" : "dim")),
+      button(t("header.installAll"), missing ? "unlit" : "secondary", a.installAll, missing === 0 || anyRunning(s.jobs)),
       button(t("header.updateAll"), n ? "primary" : "secondary", a.updateAll, n === 0 || anyRunning(s.jobs)),
       h("button", { class: "btn-round", type: "button", title: t("header.settings"), "aria-label": t("header.settings"), onclick: () => a.openSettings(true) }, gear()),
     ),
@@ -171,7 +197,7 @@ function filterBar(s: ViewState, a: Actions): HTMLElement {
 
 function faceplate(v: PluginView): HTMLElement {
   const p = v.plugin;
-  if (p.image) return h("div", { class: "faceplate" }, h("img", { src: p.image, alt: p.name, loading: "lazy", draggable: "false" }));
+  if (p.image) return h("div", { class: "faceplate" }, h("img", { src: p.image, alt: p.name, draggable: "false" }));
   return h("div", { class: "faceplate faceplate-blank" }, h("span", {}, p.name));
 }
 
@@ -352,6 +378,16 @@ function rackUnit(v: PluginView, s: ViewState, a: Actions): HTMLElement {
 }
 
 function banner(s: ViewState, a: Actions): HTMLElement | null {
+  const u = s.centralUpdate;
+  if (u && !s.centralUpdateHidden)
+    return h(
+      "div",
+      { class: "banner banner-update" },
+      led("amber", "blink"),
+      h("span", {}, t("banner.centralUpdate", { version: u.version, have: s.appVersion })),
+      button(t("banner.centralLater"), "secondary", a.centralLater),
+      button(t("banner.centralDownload"), "primary", a.centralDownload),
+    );
   const l = s.load;
   if (!l) return null;
   if (l.kind === "schema") return h("div", { class: "banner banner-amber" }, led("amber"), h("span", {}, t("banner.schema")));
@@ -447,6 +483,8 @@ function settingsPanel(s: ViewState, a: Actions): HTMLElement | null {
         led(reachable ? "green" : "red"),
         h("span", { class: `tiny-label ${reachable ? "ok" : "bad"}` }, reachable ? t("settings.reachable") : t("settings.unreachable")),
       ),
+      sectionLine(t("settings.feedback")),
+      connectBox(s.gh, a, "settings"),
       sectionLine(t("settings.uninstall")),
       h(
         "div",
@@ -464,6 +502,9 @@ function settingsPanel(s: ViewState, a: Actions): HTMLElement | null {
         { class: "row modal-foot" },
         h("span", { class: "tiny-label" }, t("settings.central")),
         display(s.appVersion),
+        s.centralUpdate
+          ? h("button", { class: "linkish", type: "button", onclick: () => a.centralDownload() }, t("settings.centralNewer", { version: s.centralUpdate.version }))
+          : null,
         h("span", { class: "spacer" }),
         button(t("settings.close"), "secondary", close),
       ),
@@ -534,6 +575,28 @@ function notes(v: PluginView, max: number): HTMLElement {
     { class: "notes" },
     ...shown.map((l) => h("li", {}, l)),
     lines.length > shown.length ? h("li", { class: "note" }, t("update.more", { n: lines.length - shown.length })) : null,
+  );
+}
+
+/** "Install all" (feedback #2): every plug-in that is not on this computer yet, with the formats and place from Settings. */
+function installAllDialog(s: ViewState, a: Actions, views: PluginView[]): HTMLElement {
+  const formats = s.settings.formats.map((f) => f.toUpperCase()).join(", ");
+  const rows = views.map((v) =>
+    h(
+      "div",
+      { class: "update-row" },
+      h("div", { class: "row" }, h("b", { class: "update-name" }, v.plugin.name), display(v.plugin.latest.version), h("span", { class: "note" }, v.plugin.tagline)),
+    ),
+  );
+  return dialogFrame(
+    views.length === 1 ? t("install.titleOne", { name: views[0]!.plugin.name }) : t("install.titleMany", { n: views.length }),
+    a,
+    [
+      h("div", { class: "update-list" }, ...rows),
+      h("p", {}, t(views.length === 1 ? "install.willOne" : "install.will", { formats, location: where(s.settings.location) })),
+      s.settings.location === "system" && views.length > 1 ? h("p", { class: "note" }, t(PLATFORM === "windows" ? "update.onePromptWin" : "update.onePrompt")) : null,
+    ],
+    t(views.length === 1 ? "install.okOne" : "install.ok"),
   );
 }
 
@@ -624,7 +687,8 @@ function dialog(s: ViewState, a: Actions): HTMLElement | null {
     case "replace":
       return replaceDialog(s, a, d.view);
     case "update":
-      return d.views.length ? updateDialog(s, a, d.views, d.mode) : null;
+      if (!d.views.length) return null;
+      return d.mode === "install" ? installAllDialog(s, a, d.views) : updateDialog(s, a, d.views, d.mode);
     case "whatsNew":
       return whatsNewDialog(a, d.view);
     case "remove":
@@ -644,15 +708,21 @@ export function toast(text: string, color: "green" | "amber" | "red" = "amber", 
 
 // ---- whole window -------------------------------------------------------------------------------------------------
 export function render(root: HTMLElement, s: ViewState, a: Actions): void {
-  // keep focus and caret in the search field across re-renders
+  // keep focus, caret and scroll positions across re-renders (search field, feedback form fields)
   const active = document.activeElement;
-  const searchFocused = active instanceof HTMLInputElement && active.classList.contains("search");
-  const caret = searchFocused ? active.selectionStart : null;
+  const focusKey =
+    active instanceof HTMLElement ? (active.classList.contains("search") ? "search" : (active.getAttribute("data-focus") ?? null)) : null;
+  const caret =
+    active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement ? { start: active.selectionStart, end: active.selectionEnd, top: active.scrollTop } : null;
   const scroll = root.querySelector(".list")?.scrollTop ?? 0;
+  const fbScroll = root.querySelector(".fb-body")?.scrollTop ?? 0;
 
   root.replaceChildren(header(s, a), filterBar(s, a), banner(s, a) ?? "", list(s, a), footer(s));
-  const modal = settingsPanel(s, a) ?? dialog(s, a);
+  const ctx: FbContext = { views: s.views, appVersion: s.appVersion, os: s.os };
+  const modal = settingsPanel(s, a) ?? (s.fb ? feedbackPanel(s.fb, s.gh, ctx, a) : null) ?? dialog(s, a);
   if (modal) root.append(modal);
+  const fbBody = root.querySelector(".fb-body");
+  if (fbBody) fbBody.scrollTop = fbScroll;
 
   const listEl = root.querySelector(".list");
   if (listEl) listEl.scrollTop = scroll;
@@ -663,9 +733,12 @@ export function render(root: HTMLElement, s: ViewState, a: Actions): void {
     const l = listEl.getBoundingClientRect();
     if (m.bottom > l.bottom - 4) menu.classList.add("menu-up");
   }
-  if (searchFocused) {
-    const input = root.querySelector<HTMLInputElement>(".search");
-    input?.focus();
-    if (input && caret !== null) input.setSelectionRange(caret, caret);
+  if (focusKey) {
+    const el = root.querySelector<HTMLElement>(focusKey === "search" ? ".search" : `[data-focus="${focusKey}"]`);
+    el?.focus({ preventScroll: true });
+    if ((el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && caret && caret.start !== null) {
+      el.setSelectionRange(caret.start, caret.end ?? caret.start);
+      if (el instanceof HTMLTextAreaElement) el.scrollTop = caret.top;
+    }
   }
 }

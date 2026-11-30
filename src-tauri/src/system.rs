@@ -6,8 +6,22 @@
 
 use std::process::Command;
 
-/// The only web address Central opens in the browser: a new issue in Recky's (private) feedback repo.
+/// The web addresses Central opens in the browser: a new issue in Recky's (private) feedback repo (browser way), a
+/// report that was just sent (".../issues/42"), and GitHub's page for entering the connect code.
 pub const FEEDBACK_PREFIX: &str = "https://github.com/ReckyReck/eifel-feedback/issues/new";
+const ISSUES_PREFIX: &str = "https://github.com/ReckyReck/eifel-feedback/issues/";
+const DEVICE_PAGE: &str = "https://github.com/login/device";
+
+/// is_feedback_url, a sent report, the connect page, or a Central release page - nothing else.
+pub fn is_openable_url(url: &str) -> bool {
+    is_feedback_url(url)
+        || url == DEVICE_PAGE
+        || url
+            .strip_prefix(crate::selfupdate::RELEASE_PAGE_PREFIX)
+            .and_then(crate::selfupdate::parse_version)
+            .is_some()
+        || url.strip_prefix(ISSUES_PREFIX).is_some_and(|n| !n.is_empty() && n.len() <= 9 && n.bytes().all(|b| b.is_ascii_digit()))
+}
 
 /// True only for FEEDBACK_PREFIX, optionally followed by "?" and a URL-encoded query (only what JavaScript's
 /// encodeURIComponent leaves as it is, plus & and =: no spaces, double quotes, "#" or "@"), at most 6000 characters.
@@ -186,6 +200,14 @@ mod tests {
             "file:///etc/passwd",
         ] {
             assert!(!is_feedback_url(bad), "{bad}");
+        }
+        assert!(is_openable_url("https://github.com/ReckyReck/eifel-feedback/issues/42"));
+        assert!(is_openable_url("https://github.com/login/device"));
+        assert!(is_openable_url("https://github.com/ReckyReck/eifel-central/releases/tag/central-v0.6.0"));
+        assert!(!is_openable_url("https://github.com/ReckyReck/eifel-central/releases/tag/central-v0.6.0/../../x"));
+        for bad in ["https://github.com/ReckyReck/eifel-feedback/issues/42/../../x", "https://github.com/ReckyReck/eifel-feedback/issues/",
+                    "https://github.com/login/device/../../evil", "https://github.com/login/devicex"] {
+            assert!(!is_openable_url(bad), "{bad}");
         }
         // encodeURIComponent leaves ' as it is ("Recky's"); too long is refused
         assert!(!is_feedback_url(&format!("{FEEDBACK_PREFIX}?{}", "a".repeat(7000))));

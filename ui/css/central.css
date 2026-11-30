@@ -229,3 +229,72 @@ input { font-family: inherit; user-select: text; -webkit-user-select: text; }
          box-shadow: inset 0 1px 3px rgba(0,0,0,.9); font: 11.5px/1.6 var(--mono); color: var(--mint); overflow-x: auto; }
 .paths li { white-space: nowrap; user-select: text; -webkit-user-select: text; }
 .foot-daw { color: var(--amber-dim-text); }
+
+/* ---- 0.5.0: feedback form inside Central ------------------------------------------------------------------------ */
+.modal.fb { width: 760px; padding-bottom: 20px; }
+.fb-body { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; margin: 0 -10px; padding: 0 10px 4px; max-height: calc(100vh - 210px); }
+.fb p, .settings .gh-connect p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--label); }
+.fb .note, .settings .gh-connect .note { font-size: 11.5px; color: var(--quiet); }
+.fb .warn, .settings .warn { display: flex; gap: 10px; align-items: flex-start; padding: 9px 12px; border-radius: 4px; background: #2a2114;
+                             box-shadow: inset 0 0 0 1px rgba(243,162,62,.25); font-size: 12.5px; color: var(--label); }
+.fb .warn .led, .settings .warn .led { margin-top: 3px; flex: none; }
+.fb-msg { margin: 0 0 -4px; }
+.fb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
+.fb-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.fb-field.wide { grid-column: 1 / -1; }
+.fb-field .req { color: var(--amber); }
+.fb-input { width: 100%; box-sizing: border-box; padding: 7px 10px; border-radius: 4px; border: 0; outline: 0; color: var(--label);
+            font-family: inherit; font-size: 13px; line-height: 1.45; background: #0b0b0b; box-shadow: inset 0 1px 3px rgba(0,0,0,.9), 0 1px 0 rgba(255,255,255,.04); }
+input.fb-input, select.fb-input { height: 32px; padding-top: 0; padding-bottom: 0; }
+select.fb-input { appearance: none; -webkit-appearance: none; padding-right: 28px; cursor: pointer;
+                  background: #0b0b0b url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23f3a23e'/%3E%3C/svg%3E") no-repeat right 11px center; }
+textarea.fb-input { resize: vertical; min-height: 64px; }
+.fb-input::placeholder { color: #6d6a64; }
+.fb-input:focus { box-shadow: inset 0 1px 3px rgba(0,0,0,.9), 0 0 0 1px var(--amber-lo); }
+.fb-input.missing { box-shadow: inset 0 1px 3px rgba(0,0,0,.9), 0 0 0 1px var(--led-red); }
+.fb-static { height: 32px; display: flex; align-items: center; }
+.fb-static .display { font-size: 12px; }
+.fb-drop { display: flex; align-items: center; justify-content: center; min-height: 54px; padding: 10px; border-radius: 4px; text-align: center;
+           border: 1px dashed rgba(255,255,255,.18); font-size: 12px; color: var(--quiet); background: rgba(0,0,0,.15); }
+.fb-drop.over { border-color: var(--amber); background: rgba(243,162,62,.08); }
+.fb-file { display: none; }
+.fb-shots { display: flex; flex-direction: column; gap: 8px; }
+.fb-thumbs { display: flex; gap: 10px; flex-wrap: wrap; }
+.fb-thumb { position: relative; width: 150px; display: flex; flex-direction: column; gap: 4px; }
+.fb-thumb img { width: 150px; height: 90px; object-fit: cover; border-radius: 3px; box-shadow: 0 0 0 1px rgba(0,0,0,.7); background: #000; }
+.fb-thumb-name { font-size: 10.5px; color: var(--label); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fb-thumb-x { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border-radius: 11px; border: 0; padding: 0;
+              font-size: 15px; line-height: 22px; color: #fff; background: rgba(0,0,0,.7); cursor: pointer; }
+.fb-thumb-x:hover { background: var(--led-red); }
+.fb-check { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--label); cursor: pointer; }
+.fb-check input { accent-color: var(--amber); width: 15px; height: 15px; }
+.fb-sysinfo { margin: -4px 0 0; padding: 8px 12px; border-radius: 3px; background: #050505; box-shadow: inset 0 1px 3px rgba(0,0,0,.9);
+              font: 11px/1.6 var(--mono); color: var(--mint); white-space: pre-wrap; max-height: 110px; overflow-y: auto; }
+.linkish { border: 0; padding: 0; background: none; color: var(--amber); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
+.fb .warn .linkish { margin-left: auto; }
+.dim { color: var(--quiet); }
+.gh-row { gap: 10px; }
+.gh-who { font-size: 13px; color: var(--label); }
+.gh-connect { display: flex; flex-direction: column; gap: 9px; }
+.gh-connect .display { font-size: 22px; letter-spacing: .25em; padding: 8px 14px; }
+.gh-need { font-weight: 600; }
+.fb-done { width: 560px; }
+
+/* ---- 0.5.0: splash screen (feedback #4) and header logo (feedback #5) ----------------------------------------- */
+.splash { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; transition: opacity .3s ease;
+          background: radial-gradient(ellipse at 50% 40%, #2a2a2b, #161617 70%); }
+.splash.gone { opacity: 0; pointer-events: none; }
+.splash-box { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.splash-logo { width: 128px; height: 128px; filter: drop-shadow(0 6px 18px rgba(0,0,0,.6)); }
+.splash-name { margin: 4px 0 0; font-size: 34px; font-weight: 400; color: #f1ede4; letter-spacing: -.01em; }
+.splash-name b { font-weight: 700; }
+.splash-version { font: 500 13px/1 var(--mono); letter-spacing: .08em; color: var(--amber); min-height: 13px; }
+.splash-bar { width: 320px; height: 6px; margin-top: 10px; border-radius: 3px; overflow: hidden; background: #050505;
+              box-shadow: inset 0 1px 2px rgba(0,0,0,.9), 0 1px 0 rgba(255,255,255,.05); }
+.splash-fill { width: 0; height: 100%; border-radius: 3px; transition: width .25s ease;
+               background: linear-gradient(90deg, var(--amber-lo), var(--amber), var(--amber-hi)); box-shadow: 0 0 8px rgba(243,162,62,.6); }
+.splash-text { font-size: 12px; color: var(--quiet); }
+.wordmark { display: flex; align-items: center; gap: 14px; }
+.head-logo { width: 46px; height: 46px; flex: none; filter: drop-shadow(0 2px 4px rgba(0,0,0,.6)); }
+.banner-update { background: #2a2114; box-shadow: inset 0 0 0 1px #5a431d; }
+.banner .btn + .btn { margin-left: 0; }

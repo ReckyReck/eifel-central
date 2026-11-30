@@ -8,13 +8,18 @@
 //   cancel_install - stops a running install before the copy step
 //   remove_plugins - OPTIONS > Remove and Settings > Uninstall all (one password / UAC prompt)
 // Progress goes to the window as "install-progress" events.
-// Small questions in system.rs: running_daws (footer + warnings), system_info and open_feedback ("Send feedback":
-// opens ONLY https://github.com/ReckyReck/eifel-feedback/issues/new... in the browser).
+// Small questions in system.rs: running_daws (footer + warnings), system_info and open_feedback (opens ONLY
+// Recky's feedback pages and GitHub's connect page in the browser).
+// central_update (selfupdate.rs): is there a newer Central on GitHub? (only tells; installing stays manual)
+// Feedback from inside Central (github.rs, 0.5.0): gh_status, gh_connect_start / _poll / _cancel, gh_disconnect,
+// feedback_send, feedback_draft_load / _save / _clear (the draft lives in the app-data folder, never the token).
 
 // Release builds on Windows: no extra console window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod github;
 mod installer;
+mod selfupdate;
 mod system;
 
 use installer::{BatchResult, Env, InstallError, InstallRequest, InstallResult, InstalledInfo, PluginQuery, RemoveResult};
@@ -112,12 +117,92 @@ async fn system_info() -> String {
     tauri::async_runtime::spawn_blocking(system::system_text).await.unwrap_or_default()
 }
 
+/// Newer Central on GitHub? None = up to date / offline (quiet).
+#[tauri::command]
+async fn central_update(app: tauri::AppHandle) -> Option<selfupdate::CentralUpdate> {
+    let version = app.package_info().version.to_string();
+    tauri::async_runtime::spawn_blocking(move || selfupdate::check(&version)).await.ok().flatten()
+}
+
+// ---- feedback from inside Central (0.5.0) ----
+
+#[tauri::command]
+async fn gh_status() -> github::Status {
+    tauri::async_runtime::spawn_blocking(|| github::status(&github::Keychain))
+        .await
+        .unwrap_or(github::Status { connected: false, login: None })
+}
+
+#[tauri::command]
+async fn gh_connect_start() -> Result<github::DeviceStart, String> {
+    tauri::async_runtime::spawn_blocking(|| github::device_start(&github::UreqHttp)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn gh_connect_poll() -> github::PollResult {
+    tauri::async_runtime::spawn_blocking(|| github::device_poll(&github::UreqHttp, &github::Keychain))
+        .await
+        .unwrap_or_else(|e| github::PollResult::Failed { message: e.to_string() })
+}
+
+#[tauri::command]
+fn gh_connect_cancel() {
+    github::device_cancel();
+}
+
+#[tauri::command]
+async fn gh_disconnect() {
+    let _ = tauri::async_runtime::spawn_blocking(|| github::disconnect(&github::Keychain)).await;
+}
+
+#[tauri::command]
+async fn feedback_send(app: tauri::AppHandle, entry: github::FeedbackEntry) -> Result<github::Sent, github::SendError> {
+    let version = app.package_info().version.to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        use github::FeedbackSender;
+        let os = system::system_text();
+        let meta = github::Meta { central_version: &version, os: &os };
+        github::GitHubDirectSender { http: &github::UreqHttp, secrets: &github::Keychain }.send(&entry, &meta)
+    })
+    .await
+    .map_err(|e| github::SendError::Failed { message: e.to_string() })?
+}
+
+fn draft_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("feedback-draft.json"))
+}
+
+/// The unsent report (JSON text from the window, screenshots included). Never the token.
+#[tauri::command]
+fn feedback_draft_load(app: tauri::AppHandle) -> Option<String> {
+    std::fs::read_to_string(draft_path(&app).ok()?).ok()
+}
+
+#[tauri::command]
+fn feedback_draft_save(app: tauri::AppHandle, draft: String) -> Result<(), String> {
+    if draft.len() > 32 * 1024 * 1024 {
+        return Err("The draft is too big.".into());
+    }
+    let path = draft_path(&app)?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(path, draft).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn feedback_draft_clear(app: tauri::AppHandle) {
+    if let Ok(p) = draft_path(&app) {
+        let _ = std::fs::remove_file(p);
+    }
+}
+
 /// "Send feedback": opens the feedback form in the default browser. Only Recky's feedback address is accepted;
 /// the window itself has no permission to open anything.
 #[tauri::command]
 fn open_feedback(app: tauri::AppHandle, url: String) -> Result<(), String> {
-    if !system::is_feedback_url(&url) {
-        return Err("Central opens only its own feedback page.".into());
+    if !system::is_openable_url(&url) {
+        return Err("Central opens only its own feedback pages.".into());
     }
     app.opener().open_url(url, None::<&str>).map_err(|e| format!("The browser could not be opened ({e})."))
 }
@@ -144,7 +229,17 @@ fn main() {
             remove_plugins,
             running_daws,
             system_info,
-            open_feedback
+            open_feedback,
+            central_update,
+            gh_status,
+            gh_connect_start,
+            gh_connect_poll,
+            gh_connect_cancel,
+            gh_disconnect,
+            feedback_send,
+            feedback_draft_load,
+            feedback_draft_save,
+            feedback_draft_clear
         ])
         .run(tauri::generate_context!())
         .expect("error while running Eifel Mastering Central");

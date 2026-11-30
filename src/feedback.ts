@@ -13,7 +13,7 @@ export interface FeedbackTarget {
   /** "Recky's Rider" or "Eifel Mastering Central" */
   name: string;
   version: string;
-  /** "plugin: reckys-rider" or "app: central" */
+  /** "plugin: reckys-rider" or "app: central" ("" = none) */
   label: string;
 }
 
@@ -23,11 +23,11 @@ const PREFIX: Record<FeedbackKind, string> = { bug: "[Bug]", feature: "[Feature]
 /** The form's address. `os` = "macOS 26.1 (Apple Silicon)" (bug reports only; left out when unknown). */
 export function feedbackUrl(kind: FeedbackKind, target: FeedbackTarget, os: string | null): string {
   const title = kind === "idea" ? `${PREFIX[kind]} ${target.name}: ` : `${PREFIX[kind]} ${target.name} ${target.version}: `;
-  // "labels" replaces the form's own labels, so type and status are always sent too
+  // "labels" replaces the form's own labels, so type and status are always sent too (only testers can use it)
   const params: Array<[string, string]> = [
     ["template", TEMPLATE[kind]],
     ["title", title],
-    ["labels", `type: ${kind},status: new,${target.label}`],
+    ["labels", [`type: ${kind}`, "status: new", target.label, "source: tester"].filter(Boolean).join(",")],
   ];
   if (kind !== "idea") params.push(["version", target.version]);
   if (kind === "bug" && os) params.push(["os", os]);

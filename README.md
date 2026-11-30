@@ -29,7 +29,7 @@ Only needed the first time.
 
 ## Versions
 
-Current: **0.4.0** (alpha). Alpha numbers 0.MINOR.PATCH: PATCH = fixes only, MINOR = new features or look.
+Current: **0.5.0** (alpha). Alpha numbers 0.MINOR.PATCH: PATCH = fixes only, MINOR = new features or look.
 Version lives in three files and must match: `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `package.json`
 (plus the fallback in `src/main.ts`).
 
@@ -39,6 +39,7 @@ Version lives in three files and must match: `src-tauri/tauri.conf.json`, `src-t
 | 0.2.0 | 25 Nov 2026 | INSTALL works on the Mac (step 6); test releases for testers |
 | 0.3.0 | 27 Nov 2026 | INSTALL works on Windows (VST3, one UAC prompt, step 8); test release carries the Windows Setup too |
 | 0.4.0 | 28 Nov 2026 | Step 7: UPDATE (with what's new), UPDATE ALL (one password prompt), OPTIONS ▾ (what's new, reinstall, remove), UNINSTALL ALL, DAW check. SEND FEEDBACK ▾ in the header and "Report a bug" / "Request a feature" in every plug-in's OPTIONS |
+| 0.5.0 | 30 Nov 2026 | Feedback form INSIDE Central: connect once with GitHub (device code), reports sent directly under the tester's name (label "source: tester"), screenshots, required fields checked, draft kept until sending worked. Browser link stays as fallback. Testers' requests: INSTALL ALL (#2), Central checks for a newer Central at start (#3), splash screen while the catalog and pictures load (#4), app logo in the header (#5) |
 
 ## Status
 
@@ -46,7 +47,7 @@ Version lives in three files and must match: `src-tauri/tauri.conf.json`, `src-t
 | --- | --- | --- |
 | 5 | App window: catalog, filters, search, settings (design from the plug-ins) | done (0.1.0) |
 | 6 | Install on the Mac: download, SHA-256, password prompt, `installed.json` | done (0.2.0) |
-| 7 | Update, remove, DAW check, "uninstall all" (Mac and Windows) + "Send feedback" | **this build (0.4.0)** – in test |
+| 7 | Update, remove, DAW check, "uninstall all" (Mac and Windows) + "Send feedback" | done (0.4.0, tested 28 Nov) |
 | 8 | Windows: install VST3 with one UAC prompt, recognise installed copies | 0.3.0 – in test |
 | 9 | Self-update (signed updates) | |
 
@@ -120,7 +121,51 @@ catalog (version and maker code checked, nothing installed).
   DAW is open. It is a warning, not a lock: on Windows a plug-in the DAW has loaded cannot be replaced (Central then
   says "is your DAW open?" and keeps the old copy).
 
-## Send feedback (0.4.0)
+## Testers' requests in 0.5.0 (eifel-feedback #2 - #5)
+
+* **#2 INSTALL ALL** (header, left of UPDATE ALL): one dialog with every plug-in that is not on this computer yet,
+  then the same one-job install as UPDATE ALL (formats and place from Settings, ONE password / UAC prompt).
+  Plug-ins found but not installed by Central are not touched (they keep REPLACE...).
+* **#3 Newer Central**: with Settings > "Check at start" on, Central asks GitHub for the releases of this repo
+  (`src-tauri/src/selfupdate.rs`, public API, no token) and shows an amber banner "A newer Eifel Mastering Central is
+  ready: x.y.z" with *Download* (opens the release page - only `.../releases/tag/central-vX.Y.Z` is allowed) and
+  *Later* (until the next start). Settings shows "x.y.z is ready - download" next to the version. Central does not
+  install itself (that is step 9).
+* **#4 Splash screen**: logo, name, version and an amber loading bar (catalog -> installed plug-ins -> pictures
+  n / total). The markup is in `ui/index.html`, so it shows at once; `src/splash.ts` loads every faceplate picture
+  before the list appears (gives up after 8 s; shown at least 0.7 s). The pictures are no longer "lazy".
+* **#5 Logo** (`ui/icon.png`, the app icon) left of "Eifel Mastering Central" in the header.
+
+## Feedback form inside Central (0.5.0)
+
+* SEND FEEDBACK ▾ (header) and OPTIONS ▾ > Report a bug / Request a feature now open a form **inside Central**:
+  Bug · Feature request · Idea, the same fields and choices as the GitHub forms, pre-filled (plug-in, installed
+  version, system, title prefix `[Bug] Recky's Rider 0.1.0: `). Required fields (title, description, version for
+  bugs) are checked before sending. Up to 3 PNG / JPG pictures (5 MB each): drop, paste or choose. "Add system info"
+  (on) adds Central, the system and every installed plug-in with its version.
+* **Connect once** (in the form or Settings > Feedback): GitHub App "Eifel Feedback" (Client ID
+  `Iv23lib27UJpq7TwPU3H`, installed only on `ReckyReck/eifel-feedback`, Issues + Contents read/write) with the
+  device flow - Central shows a code in the amber display, *Copy code & open GitHub*, the tester confirms it.
+  Central keeps NO client secret, private key or fixed token. The tester's token (8 h) and refresh token (6 months)
+  live in the system keychain (`keyring` crate: macOS Keychain / Windows Credential Manager) and are renewed with
+  client_id + refresh_token. Mac: Central is not Developer-ID signed, so after a Central update macOS may ask for the
+  keychain password ("Always Allow"); declined = not connected, connect again. *Disconnect* removes it.
+* **Sending** (Rust, `src-tauri/src/github.rs`): pictures first into the repo (`attachments/<yyyy-mm>/<id>-<name>`,
+  linked as `https://github.com/ReckyReck/eifel-feedback/blob/main/...?raw=true`), then the issue under the
+  tester's name with labels `type: …`, `status: new`, `plugin: <id>` / `app: central` / `plugin: new`,
+  `source: tester`. `build_issue_body` is the one place that writes the text, with the live form headings
+  (`### Plug-in / App` …), so auto-label.yml works as for reports made on github.com. Sending is a
+  `FeedbackSender`; a relay for users without GitHub (Stage 3, only on Recky's order) can be added next to
+  `GitHubDirectSender`. Its name / e-mail fields are built but hidden (`SHOW_RELAY_FIELDS`).
+* **Nothing gets lost**: the form is kept as a draft (`feedback-draft.json` in Central's app-data folder, never the
+  token) while typing, on Close and when sending fails; it comes back the next time the form opens, and is deleted
+  only after sending worked. Errors: offline (draft kept), connection ran out (connect again, draft kept), not
+  invited ("ask Recky for an invitation").
+* Not connected: no browser link (the private repo is a 404 for outsiders). Connected: *Open in browser instead*
+  (the 0.4.0 link, now with `source: tester`).
+* Not yet: the plug-ins' own "?" entry (deep link) - Recky to decide where it goes.
+
+## Send feedback in the browser (0.4.0, now the fallback)
 
 * Header key **SEND FEEDBACK ▾**: *Report a bug*, *Feature request*, *Idea* - about Central itself.
   Every plug-in's **OPTIONS ▾**: *Report a bug*, *Request a feature* - about that plug-in.
@@ -136,16 +181,16 @@ catalog (version and maker code checked, nothing installed).
 ## Test release for testers
 
 github.com > eifel-central > Actions > "Build app" > Run workflow, tick **Publish a test release**. When it is green,
-the app is at <https://github.com/ReckyReck/eifel-central/releases> (pre-release `central-v0.4.0`, with the Mac
+the app is at <https://github.com/ReckyReck/eifel-central/releases> (pre-release `central-v0.5.0`, with the Mac
 `.dmg` and the Windows `_x64-setup.exe`); testers need no GitHub account. A version can only be published once – raise it for the next test build.
 
 ## Project layout
 
 | Path | What it is |
 | --- | --- |
-| `src/` | The window's code (TypeScript, no framework): `catalog.ts` (load + check catalog.json), `state.ts` (settings, "new", installed), `install.ts` (install / update all / remove, follows the progress), `feedback.ts` (feedback form addresses), `computer.ts` (DAW check, system), `view.ts` (rack units, menus, dialogs), `i18n/en.ts` (all texts) |
+| `src/` | The window's code (TypeScript, no framework): `catalog.ts` (load + check catalog.json), `state.ts` (settings, "new", installed), `install.ts` (install / update all / remove, follows the progress), `feedback.ts` (browser feedback addresses), `feedbackForm.ts` (the feedback form), `github.ts` (connect / send calls), `splash.ts` (splash screen), `computer.ts` (DAW check, system), `view.ts` (rack units, menus, dialogs), `i18n/en.ts` (all texts) |
 | `ui/` | What the window loads: `index.html`, `css/central.css` (colour tokens from the plug-ins), `fonts/` (Inter, OFL licence), `js/` (built from `src/`) |
-| `src-tauri/` | The app shell (Tauri 2, Rust): `src/main.rs` (commands for the window), `src/installer.rs` (download, checksum, unpack, copy, remove, installed.json + tests), `src/system.rs` (DAW check, system text, feedback address check + tests), `tauri.conf.json` (window, security rules, bundles), `icons/` |
+| `src-tauri/` | The app shell (Tauri 2, Rust): `src/main.rs` (commands for the window), `src/installer.rs` (download, checksum, unpack, copy, remove, installed.json + tests), `src/system.rs` (DAW check, system text, allowed web addresses + tests), `src/selfupdate.rs` (newer Central? + tests), `src/github.rs` (feedback: device flow, keychain, sending, issue text + tests), `tauri.conf.json` (window, security rules, bundles), `icons/` |
 | `.github/workflows/build-app.yml` | Builds the Mac `.dmg` and the Windows installer on GitHub |
 
 Build: github.com > eifel-central > Actions > "Build app" > Run workflow. Texts: all in `src/i18n/en.ts`
