@@ -12,6 +12,11 @@ export interface Settings {
 }
 
 const SETTINGS_KEY = "central.settings.v1";
+/**
+ * "Check at start" did nothing before 0.5.0, so an "off" saved by an older Central was never a real choice
+ * (feedback #13). Settings saved from 0.5.2 on carry this mark; without it, "Check at start" goes back ON once.
+ */
+const CHECK_MARK = 2;
 const SEEN_KEY = "central.seenPlugins.v1";
 
 export const FORMATS_FOR_PLATFORM: Record<Platform, Format[]> = { macos: ["au", "vst3"], windows: ["vst3"] };
@@ -25,13 +30,13 @@ export function loadSettings(): Settings {
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null");
     if (typeof raw !== "object" || raw === null) return d;
-    const r = raw as Partial<Settings>;
+    const r = raw as Partial<Settings> & { checkMark?: number };
     const allowed = FORMATS_FOR_PLATFORM[PLATFORM];
     const formats = Array.isArray(r.formats) ? r.formats.filter((f) => allowed.includes(f)) : d.formats;
     return {
       formats: formats.length ? formats : d.formats,
       location: PLATFORM === "macos" && r.location === "user" ? "user" : "system",
-      checkAtStart: typeof r.checkAtStart === "boolean" ? r.checkAtStart : d.checkAtStart,
+      checkAtStart: r.checkMark === CHECK_MARK && typeof r.checkAtStart === "boolean" ? r.checkAtStart : d.checkAtStart,
     };
   } catch {
     return d;
@@ -40,7 +45,7 @@ export function loadSettings(): Settings {
 
 export function saveSettings(s: Settings): void {
   try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...s, checkMark: CHECK_MARK }));
   } catch {
     /* ignore */
   }

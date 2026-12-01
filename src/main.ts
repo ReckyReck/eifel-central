@@ -26,7 +26,7 @@ const state: ViewState = {
   search: "",
   settings: loadSettings(),
   settingsOpen: false,
-  appVersion: "0.5.1",
+  appVersion: "0.5.2",
   now: Date.now(),
   jobs: {},
   dialog: null,
@@ -130,9 +130,12 @@ const actions: Actions = {
     update();
   },
   changeSettings(s) {
+    const switchedOn = s.checkAtStart && !state.settings.checkAtStart;
     state.settings = s;
     saveSettings(s);
     update();
+    // switching "Check at start" on looks for a newer Central right away (feedback #13)
+    if (switchedOn) void checkCentral();
   },
   retry() {
     void refresh();
