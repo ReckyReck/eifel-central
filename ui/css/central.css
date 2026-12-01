@@ -231,8 +231,13 @@ input { font-family: inherit; user-select: text; -webkit-user-select: text; }
 .foot-daw { color: var(--amber-dim-text); }
 
 /* ---- 0.5.0: feedback form inside Central ------------------------------------------------------------------------ */
-.modal.fb { width: 760px; padding-bottom: 20px; }
-.fb-body { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; margin: 0 -10px; padding: 0 10px 4px; max-height: calc(100vh - 210px); }
+/* 0.5.1 (tester report): the parts of a dialog must never shrink - they were squeezed (system info down to one line)
+   instead of scrolling. The feedback form: title and Send / Close row stay, the middle scrolls. */
+.modal > * { flex-shrink: 0; }
+.modal.fb { width: 760px; padding-bottom: 20px; overflow: hidden; }
+.modal.fb > .fb-body { flex: 1 1 auto; min-height: 0; }
+.fb-body { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; margin: 0 -10px; padding: 0 10px 4px; }
+.fb-body > * { flex-shrink: 0; }
 .fb p, .settings .gh-connect p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--label); }
 .fb .note, .settings .gh-connect .note { font-size: 11.5px; color: var(--quiet); }
 .fb .warn, .settings .warn { display: flex; gap: 10px; align-items: flex-start; padding: 9px 12px; border-radius: 4px; background: #2a2114;

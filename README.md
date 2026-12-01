@@ -29,7 +29,7 @@ Only needed the first time.
 
 ## Versions
 
-Current: **0.5.0** (alpha). Alpha numbers 0.MINOR.PATCH: PATCH = fixes only, MINOR = new features or look.
+Current: **0.5.1** (alpha). Alpha numbers 0.MINOR.PATCH: PATCH = fixes only, MINOR = new features or look.
 Version lives in three files and must match: `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `package.json`
 (plus the fallback in `src/main.ts`).
 
@@ -40,6 +40,7 @@ Version lives in three files and must match: `src-tauri/tauri.conf.json`, `src-t
 | 0.3.0 | 27 Nov 2026 | INSTALL works on Windows (VST3, one UAC prompt, step 8); test release carries the Windows Setup too |
 | 0.4.0 | 28 Nov 2026 | Step 7: UPDATE (with what's new), UPDATE ALL (one password prompt), OPTIONS ▾ (what's new, reinstall, remove), UNINSTALL ALL, DAW check. SEND FEEDBACK ▾ in the header and "Report a bug" / "Request a feature" in every plug-in's OPTIONS |
 | 0.5.0 | 30 Nov 2026 | Feedback form INSIDE Central: connect once with GitHub (device code), reports sent directly under the tester's name (label "source: tester"), screenshots, required fields checked, draft kept until sending worked. Browser link stays as fallback. Testers' requests: INSTALL ALL (#2), Central checks for a newer Central at start (#3), splash screen while the catalog and pictures load (#4), app logo in the header (#5) |
+| 0.5.1 | 1 Dec 2026 | Fix (tester report): the feedback form could not be scrolled to the end and the system info box was squeezed to one line. Parts of a dialog no longer shrink; the form's middle scrolls, title and Send / Close stay visible |
 
 ## Status
 
@@ -181,7 +182,7 @@ catalog (version and maker code checked, nothing installed).
 ## Test release for testers
 
 github.com > eifel-central > Actions > "Build app" > Run workflow, tick **Publish a test release**. When it is green,
-the app is at <https://github.com/ReckyReck/eifel-central/releases> (pre-release `central-v0.5.0`, with the Mac
+the app is at <https://github.com/ReckyReck/eifel-central/releases> (pre-release `central-v0.5.1`, with the Mac
 `.dmg` and the Windows `_x64-setup.exe`); testers need no GitHub account. A version can only be published once – raise it for the next test build.
 
 ## Project layout

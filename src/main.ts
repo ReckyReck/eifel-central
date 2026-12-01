@@ -26,7 +26,7 @@ const state: ViewState = {
   search: "",
   settings: loadSettings(),
   settingsOpen: false,
-  appVersion: "0.5.0",
+  appVersion: "0.5.1",
   now: Date.now(),
   jobs: {},
   dialog: null,
