@@ -1,8 +1,9 @@
-// Eifel Mastering Central - "is there a newer Central?" (feedback #3, 0.5.0).
-// At start (Settings > "Check at start") Central asks GitHub for the releases of the PUBLIC repo
-// ReckyReck/eifel-central (tags "central-vX.Y.Z", test releases included) and shows a banner when one is newer than
-// itself. It only TELLS: "Download" opens the release page in the browser; installing it stays the tester's step
-// (Central updating itself = step 9, later). No token: the public API allows 60 questions per hour per address.
+// Eifel Mastering Central - "is there a newer Central?" (feedback #3, 0.5.0) - the FALLBACK since 0.6.0.
+// From 0.6.0 on Central updates itself with Tauri's updater (main.rs: central_update / central_install_update,
+// signed files + latest.json in the fixed release "central-update", feedback #14). This file is what Central falls
+// back to when the updater cannot answer (e.g. latest.json missing): it asks GitHub for the releases of the PUBLIC
+// repo ReckyReck/eifel-central (tags "central-vX.Y.Z", test releases included) and offers only "Download" (the
+// release page). No token: the public API allows 60 questions per hour per address.
 
 use serde::Serialize;
 use std::time::Duration;
@@ -18,6 +19,8 @@ pub struct CentralUpdate {
     pub url: String,
     /// file name of the download for this computer, if the release has one
     pub asset: Option<String>,
+    /// true = Central can install it itself (signed update found by the updater); false = "Download" only
+    pub can_install: bool,
 }
 
 /// "0.12.3" -> (0, 12, 3); anything else -> None.
@@ -48,7 +51,7 @@ pub fn newest(json: &str, current: &str, windows: bool) -> Option<CentralUpdate>
             .and_then(|a| a.as_array())
             .and_then(|a| a.iter().filter_map(|x| x.get("name").and_then(|n| n.as_str())).find(|n| n.ends_with(suffix)))
             .map(str::to_string);
-        best = Some((v, CentralUpdate { url: format!("{RELEASE_PAGE_PREFIX}{version}"), version, asset }));
+        best = Some((v, CentralUpdate { url: format!("{RELEASE_PAGE_PREFIX}{version}"), version, asset, can_install: false }));
     }
     best.map(|(_, u)| u)
 }

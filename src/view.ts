@@ -44,7 +44,9 @@ export interface ViewState {
   /** "macOS 26.1 (Apple Silicon)" or null */
   os: string | null;
   /** a newer Central on GitHub (feedback #3), null = none / not checked */
-  centralUpdate: { version: string; url: string; asset: string | null } | null;
+  centralUpdate: { version: string; url: string; asset: string | null; canInstall: boolean } | null;
+  /** Central is updating itself (feedback #14, 0.6.0) */
+  centralUpdating: { phase: "download" | "install"; done: number; total: number } | null;
   /** "Later" clicked: no banner until the next start */
   centralUpdateHidden: boolean;
 }
@@ -62,6 +64,8 @@ export interface Actions extends FbActions {
   installAll(): void;
   /** opens the release page of the newer Central */
   centralDownload(): void;
+  /** Central downloads, checks and installs its update, then starts again */
+  centralInstall(): void;
   centralLater(): void;
   reinstall(v: PluginView): void;
   whatsNew(v: PluginView): void;
@@ -379,14 +383,32 @@ function rackUnit(v: PluginView, s: ViewState, a: Actions): HTMLElement {
 
 function banner(s: ViewState, a: Actions): HTMLElement | null {
   const u = s.centralUpdate;
+  const up = s.centralUpdating;
+  if (u && up) {
+    const pct = up.total > 0 ? Math.min(100, Math.round((up.done / up.total) * 100)) : null;
+    return h(
+      "div",
+      { class: "banner banner-update" },
+      led("amber", "blink"),
+      h(
+        "span",
+        {},
+        up.phase === "download"
+          ? t("banner.centralDownloading", { version: u.version, percent: pct === null ? "…" : `${pct} %` })
+          : t(PLATFORM === "windows" ? "banner.centralInstallingWin" : "banner.centralInstalling", { version: u.version }),
+      ),
+    );
+  }
   if (u && !s.centralUpdateHidden)
     return h(
       "div",
       { class: "banner banner-update" },
       led("amber", "blink"),
-      h("span", {}, t("banner.centralUpdate", { version: u.version, have: s.appVersion })),
+      h("span", {}, t(u.canInstall ? "banner.centralUpdateInstall" : "banner.centralUpdate", { version: u.version, have: s.appVersion })),
       button(t("banner.centralLater"), "secondary", a.centralLater),
-      button(t("banner.centralDownload"), "primary", a.centralDownload),
+      u.canInstall
+        ? button(t("banner.centralInstall"), "primary", a.centralInstall, anyRunning(s.jobs))
+        : button(t("banner.centralDownload"), "primary", a.centralDownload),
     );
   const l = s.load;
   if (!l) return null;
@@ -503,7 +525,11 @@ function settingsPanel(s: ViewState, a: Actions): HTMLElement | null {
         h("span", { class: "tiny-label" }, t("settings.central")),
         display(s.appVersion),
         s.centralUpdate
-          ? h("button", { class: "linkish", type: "button", onclick: () => a.centralDownload() }, t("settings.centralNewer", { version: s.centralUpdate.version }))
+          ? h(
+              "button",
+              { class: "linkish", type: "button", disabled: !!s.centralUpdating, onclick: () => (s.centralUpdate?.canInstall ? a.centralInstall() : a.centralDownload()) },
+              t(s.centralUpdate.canInstall ? "settings.centralNewerInstall" : "settings.centralNewer", { version: s.centralUpdate.version }),
+            )
           : null,
         h("span", { class: "spacer" }),
         button(t("settings.close"), "secondary", close),

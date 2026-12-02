@@ -70,6 +70,11 @@ export const en = {
   "banner.retry": "Retry",
   "banner.centralUpdate": "A newer Eifel Mastering Central is ready: {version} (you have {have}). Download it, quit Central, then open the downloaded file.",
   "banner.centralDownload": "Download",
+  "banner.centralUpdateInstall": "A newer Eifel Mastering Central is ready: {version} (you have {have}). Central installs it itself and starts again.",
+  "banner.centralInstall": "Install now",
+  "banner.centralDownloading": "Downloading Eifel Mastering Central {version} · {percent}",
+  "banner.centralInstalling": "Installing Eifel Mastering Central {version} - it starts again by itself in a moment…",
+  "banner.centralInstallingWin": "Installing Eifel Mastering Central {version} - Central closes, the Setup runs by itself and starts it again…",
   "banner.centralLater": "Later",
   "banner.schema": "This catalog needs a newer Eifel Mastering Central. Please update Central.",
 
@@ -92,6 +97,8 @@ export const en = {
   "settings.nothingInstalled": "No plug-ins installed",
   "settings.central": "Central",
   "settings.centralNewer": "{version} is ready - download",
+  "settings.centralNewerInstall": "{version} is ready - install now",
+  "toast.centralUpdateFailed": "Update: {message}",
   "settings.close": "Close",
   "settings.formatNeeded": "At least one format must stay on.",
 

@@ -10,7 +10,9 @@
 // Progress goes to the window as "install-progress" events.
 // Small questions in system.rs: running_daws (footer + warnings), system_info and open_feedback (opens ONLY
 // Recky's feedback pages and GitHub's connect page in the browser).
-// central_update (selfupdate.rs): is there a newer Central on GitHub? (only tells; installing stays manual)
+// central_update: is there a newer Central? First Tauri's updater (signed update, latest.json in the release
+// "central-update"; can install itself = central_install_update, feedback #14, 0.6.0), otherwise selfupdate.rs
+// (release list, "Download" only).
 // Feedback from inside Central (github.rs, 0.5.0): gh_status, gh_connect_start / _poll / _cancel, gh_disconnect,
 // feedback_send, feedback_draft_load / _save / _clear (the draft lives in the app-data folder, never the token).
 
@@ -26,6 +28,7 @@ use installer::{BatchResult, Env, InstallError, InstallRequest, InstallResult, I
 use std::path::PathBuf;
 use tauri::{Emitter, Manager};
 use tauri_plugin_opener::OpenerExt;
+use tauri_plugin_updater::UpdaterExt;
 
 /// Mac: /Library/Audio/Plug-Ins and ~/Library/Audio/Plug-Ins.
 #[cfg(not(windows))]
@@ -117,11 +120,81 @@ async fn system_info() -> String {
     tauri::async_runtime::spawn_blocking(system::system_text).await.unwrap_or_default()
 }
 
-/// Newer Central on GitHub? None = up to date / offline (quiet).
+/// The update the updater found at start, kept for "Install now".
+struct PendingUpdate(std::sync::Mutex<Option<tauri_plugin_updater::Update>>);
+
+/// Newer Central? None = up to date / offline (quiet).
 #[tauri::command]
 async fn central_update(app: tauri::AppHandle) -> Option<selfupdate::CentralUpdate> {
+    // 1. the updater: a signed update Central can install itself
+    if let Ok(updater) = app.updater() {
+        match updater.check().await {
+            Ok(Some(u)) => {
+                let info = selfupdate::CentralUpdate {
+                    url: format!("{}{}", selfupdate::RELEASE_PAGE_PREFIX, u.version),
+                    version: u.version.clone(),
+                    asset: None,
+                    can_install: true,
+                };
+                *app.state::<PendingUpdate>().0.lock().unwrap_or_else(|e| e.into_inner()) = Some(u);
+                return Some(info);
+            }
+            Ok(None) => return None,
+            Err(_) => {} // no latest.json (yet), offline ... -> the release list
+        }
+    }
+    // 2. the release list: "Download" only
     let version = app.package_info().version.to_string();
     tauri::async_runtime::spawn_blocking(move || selfupdate::check(&version)).await.ok().flatten()
+}
+
+#[derive(Clone, serde::Serialize)]
+struct UpdateProgress {
+    phase: &'static str,
+    done: u64,
+    total: u64,
+}
+
+/// "Install now": downloads the signed update, checks the signature, replaces Central and starts it again.
+/// Windows: the Setup runs by itself (no questions, no UAC - Central is installed for the user) and starts Central.
+#[tauri::command]
+async fn central_install_update(app: tauri::AppHandle) -> Result<(), String> {
+    if installer::busy() {
+        return Err("Central is still installing a plug-in. Try again when it is finished.".into());
+    }
+    let pending = app.state::<PendingUpdate>().0.lock().unwrap_or_else(|e| e.into_inner()).take();
+    let update = match pending {
+        Some(u) => u,
+        None => app
+            .updater()
+            .map_err(|e| e.to_string())?
+            .check()
+            .await
+            .map_err(|e| format!("No update found ({e})."))?
+            .ok_or_else(|| "Central is up to date.".to_string())?,
+    };
+    let emitter = app.clone();
+    let mut done: u64 = 0;
+    let finished = app.clone();
+    update
+        .download_and_install(
+            move |chunk, total| {
+                done += chunk as u64;
+                let _ = emitter.emit("central-update-progress", UpdateProgress { phase: "download", done, total: total.unwrap_or(0) });
+            },
+            move || {
+                let _ = finished.emit("central-update-progress", UpdateProgress { phase: "install", done: 0, total: 0 });
+            },
+        )
+        .await
+        .map_err(|e| {
+            format!(
+                "Central could not update itself ({e}). Use \"Download\" instead{}.",
+                if cfg!(target_os = "macos") { " - and keep Central in your Applications folder" } else { "" }
+            )
+        })?;
+    // Windows never gets here (the Setup takes over). Mac: start the new Central.
+    app.restart()
 }
 
 // ---- feedback from inside Central (0.5.0) ----
@@ -221,6 +294,9 @@ fn main() {
     tauri::Builder::default()
         // no opener permission for the window (capabilities/default.json): only open_feedback above uses it
         .plugin(tauri_plugin_opener::init())
+        // Central's own updates (0.6.0); public key + address in tauri.conf.json > plugins.updater
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(PendingUpdate(std::sync::Mutex::new(None)))
         .invoke_handler(tauri::generate_handler![
             get_installed,
             install,
@@ -231,6 +307,7 @@ fn main() {
             system_info,
             open_feedback,
             central_update,
+            central_install_update,
             gh_status,
             gh_connect_start,
             gh_connect_poll,

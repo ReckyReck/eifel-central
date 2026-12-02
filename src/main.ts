@@ -26,7 +26,7 @@ const state: ViewState = {
   search: "",
   settings: loadSettings(),
   settingsOpen: false,
-  appVersion: "0.5.2",
+  appVersion: "0.6.0",
   now: Date.now(),
   jobs: {},
   dialog: null,
@@ -37,6 +37,7 @@ const state: ViewState = {
   os: null,
   centralUpdate: null,
   centralUpdateHidden: false,
+  centralUpdating: null,
 };
 
 let plugins: Plugin[] = [];
@@ -162,6 +163,36 @@ const actions: Actions = {
     const u = state.centralUpdate;
     if (!u) return;
     void openFeedback(u.url).then((r) => (r.ok ? toast(t("toast.centralDownload"), "amber", 10000) : toast(t("toast.feedbackFailed", { message: r.message }), "red", 8000)));
+  },
+  centralInstall() {
+    const u = state.centralUpdate;
+    const tauri = window.__TAURI__;
+    if (!u || !u.canInstall || !tauri || state.centralUpdating || !free()) return;
+    state.centralUpdating = { phase: "download", done: 0, total: 0 };
+    update();
+    void (async () => {
+      let unlisten: (() => void) | undefined;
+      try {
+        unlisten = await tauri.event?.listen<{ phase: "download" | "install"; done: number; total: number }>("central-update-progress", (e) => {
+          state.centralUpdating = e.payload;
+          update();
+        });
+      } catch {
+        /* no progress: the bar just waits */
+      }
+      try {
+        // on success Central restarts (Mac) or closes for the Setup (Windows): nothing after this runs then
+        await tauri.core.invoke("central_install_update");
+      } catch (e) {
+        state.centralUpdating = null;
+        // keep the way out: the release page
+        if (state.centralUpdate) state.centralUpdate = { ...state.centralUpdate, canInstall: false };
+        toast(t("toast.centralUpdateFailed", { message: typeof e === "string" ? e : "it did not work" }), "red", 15000);
+        update();
+      } finally {
+        unlisten?.();
+      }
+    })();
   },
   centralLater() {
     state.centralUpdateHidden = true;
@@ -460,6 +491,20 @@ document.addEventListener("keydown", (e) => {
   else if (state.fb) actions.fbClose();
   else if (state.dialog) actions.answer(false);
 });
+// Pictures dragged onto the window (feedback #14): never let the webview open the file or type its path into a text
+// field. With the feedback form open, every dropped picture goes to its screenshots, wherever it lands.
+const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
+document.addEventListener("dragover", (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  if (e.dataTransfer) e.dataTransfer.dropEffect = state.fb && !state.fb.result ? "copy" : "none";
+});
+document.addEventListener("drop", (e) => {
+  if (!hasFiles(e)) return;
+  const handled = e.defaultPrevented; // the screenshot area took it already
+  e.preventDefault();
+  if (!handled && state.fb && !state.fb.result) actions.fbAddFiles(Array.from(e.dataTransfer?.files ?? []));
+});
 // a click anywhere outside the open menu closes it
 document.addEventListener("click", (e) => {
   if (!state.menu) return;
@@ -473,7 +518,7 @@ if (window.__TAURI__) setInterval(() => void checkDaws(), 5000);
 async function checkCentral(): Promise<void> {
   if (!state.settings.checkAtStart || !window.__TAURI__) return;
   try {
-    const u = await window.__TAURI__.core.invoke<{ version: string; url: string; asset: string | null } | null>("central_update");
+    const u = await window.__TAURI__.core.invoke<{ version: string; url: string; asset: string | null; canInstall: boolean } | null>("central_update");
     if (u) {
       state.centralUpdate = u;
       update();

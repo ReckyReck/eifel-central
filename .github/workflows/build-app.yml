@@ -7,7 +7,10 @@
 # github.com/ReckyReck/eifel-central/releases as a pre-release "central-vX.Y.Z" (X.Y.Z = version in
 # src-tauri/tauri.conf.json): testers download it there without a GitHub account.
 # A version can be published only once - raise the version for the next test build.
-# (Later, step 9: releases will also carry the self-update files.)
+# Self-update (0.6.0, feedback #14): every build signs its update files with the key in the repo secrets
+# TAURI_SIGNING_PRIVATE_KEY + TAURI_SIGNING_PRIVATE_KEY_PASSWORD (made on Recky's Mac, ~/.tauri/eifel-central.key;
+# the public half is in tauri.conf.json). A test release also writes latest.json into the fixed pre-release
+# "central-update" - that is where every Central from 0.6.0 on looks for its own updates. Do not delete it.
 name: Build app
 
 on:
@@ -39,11 +42,13 @@ jobs:
             args: --target universal-apple-darwin --bundles app,dmg
             artifact: Eifel-Mastering-Central-Mac
             path: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            updater: src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz*
           - name: Windows (64-bit)
             os: windows-2022
             args: --bundles nsis
             artifact: Eifel-Mastering-Central-Windows
             path: src-tauri/target/release/bundle/nsis/*.exe
+            updater: src-tauri/target/release/bundle/nsis/*.exe.sig
     steps:
       - uses: actions/checkout@v4
 
@@ -65,7 +70,21 @@ jobs:
       - name: Check the code (TypeScript, strict)
         run: npm run check
 
+      - name: Check that the update key is set (repo Settings > Secrets and variables > Actions)
+        shell: bash
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEY" ] || [ -z "$PASSWORD" ]; then
+            echo "::error::The secrets TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD are missing (see README, Self-update)."
+            exit 1
+          fi
+
       - name: Build
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npx tauri build ${{ matrix.args }}
 
       - name: Check the Mac app (ad-hoc signature, no quarantine flag)
@@ -92,7 +111,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: ${{ matrix.path }}
+          path: |
+            ${{ matrix.path }}
+            ${{ matrix.updater }}
           if-no-files-found: error
 
   release:
@@ -141,9 +162,47 @@ jobs:
              ("Do you want to allow this app to make changes?", Eifel Mastering Central, unknown publisher): click **Yes**.
           5. Start your DAW (Cubase scans new plug-ins at start).
 
+          **Already on 0.6.0 or newer?** Central offers this version itself (amber bar at start: **Install now**).
+
           See the README for what this build can do.
           NOTES
-          ls -la dist
-          gh release create "$TAG" dist/*.dmg dist/*.exe --prerelease --target "$GITHUB_SHA" \
-            --title "Eifel Mastering Central $VERSION (test)" --notes-file notes.md
+
+          # file names without spaces (the same names GitHub would give them), the Mac update with its version
+          cd dist
+          for f in *; do n="$(printf '%s' "$f" | tr ' ' '.')"; [ "$f" = "$n" ] || mv "$f" "$n"; done
+          MAC_TGZ="$(ls *.app.tar.gz | head -1)"
+          MAC_NEW="Eifel.Mastering.Central_${VERSION}_universal.app.tar.gz"
+          mv "$MAC_TGZ" "$MAC_NEW"; mv "$MAC_TGZ.sig" "$MAC_NEW.sig"
+          WIN_EXE="$(ls *-setup.exe | head -1)"
+          test -s "$MAC_NEW.sig" && test -s "$WIN_EXE.sig" || { echo "::error::update signatures missing"; exit 1; }
+          ls -la
+
+          # latest.json: what every Central from 0.6.0 on reads to update itself (the universal Mac file serves both chips)
+          BASE="https://github.com/${GITHUB_REPOSITORY}/releases/download/$TAG"
+          VERSION="$VERSION" BASE="$BASE" MAC="$MAC_NEW" WIN="$WIN_EXE" python3 - <<'PY'
+          import json, os, datetime
+          v, base, mac, win = (os.environ[k] for k in ("VERSION", "BASE", "MAC", "WIN"))
+          sig = lambda f: open(f + ".sig").read().strip()
+          entry = lambda f: {"signature": sig(f), "url": f"{base}/{f}"}
+          data = {
+              "version": v,
+              "notes": f"Eifel Mastering Central {v} (test build)",
+              "pub_date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "platforms": {"darwin-aarch64": entry(mac), "darwin-x86_64": entry(mac), "windows-x86_64": entry(win)},
+          }
+          json.dump(data, open("latest.json", "w"), indent=2)
+          print(json.dumps(data, indent=2))
+          PY
+
+          gh release create "$TAG" *.dmg "$WIN_EXE" "$MAC_NEW" "$MAC_NEW.sig" "$WIN_EXE.sig" --prerelease --target "$GITHUB_SHA" \
+            --title "Eifel Mastering Central $VERSION (test)" --notes-file ../notes.md
           echo "Published: https://github.com/${GITHUB_REPOSITORY}/releases/tag/$TAG"
+
+          # the fixed place Central looks for updates (created once, latest.json replaced every time)
+          if ! gh release view central-update >/dev/null 2>&1; then
+            gh release create central-update --prerelease --target "$GITHUB_SHA" \
+              --title "Eifel Mastering Central - update information (do not delete)" \
+              --notes "Eifel Mastering Central reads latest.json here to update itself. Please do not delete this release."
+          fi
+          gh release upload central-update latest.json --clobber
+          echo "latest.json now points to $VERSION"

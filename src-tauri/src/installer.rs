@@ -519,6 +519,11 @@ impl Drop for BusyGuard {
     }
 }
 
+/// true while an install / update all / remove is running (Central must not replace itself then).
+pub fn busy() -> bool {
+    BUSY.load(Ordering::SeqCst)
+}
+
 pub fn cancel() {
     CANCEL.store(true, Ordering::SeqCst);
 }

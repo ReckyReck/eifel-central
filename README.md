@@ -29,7 +29,7 @@ Only needed the first time.
 
 ## Versions
 
-Current: **0.5.2** (alpha). Alpha numbers 0.MINOR.PATCH: PATCH = fixes only, MINOR = new features or look.
+Current: **0.6.0** (alpha). Alpha numbers 0.MINOR.PATCH: PATCH = fixes only, MINOR = new features or look.
 Version lives in three files and must match: `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `package.json`
 (plus the fallback in `src/main.ts`).
 
@@ -42,6 +42,7 @@ Version lives in three files and must match: `src-tauri/tauri.conf.json`, `src-t
 | 0.5.0 | 30 Nov 2026 | Feedback form INSIDE Central: connect once with GitHub (device code), reports sent directly under the tester's name (label "source: tester"), screenshots, required fields checked, draft kept until sending worked. Browser link stays as fallback. Testers' requests: INSTALL ALL (#2), Central checks for a newer Central at start (#3), splash screen while the catalog and pictures load (#4), app logo in the header (#5) |
 | 0.5.1 | 1 Dec 2026 | Fix (tester report): the feedback form could not be scrolled to the end and the system info box was squeezed to one line. Parts of a dialog no longer shrink; the form's middle scrolls, title and Send / Close stay visible |
 | 0.5.2 | 1 Dec 2026 | Fix (feedback #13): "Check at start" is ON after installing, also where an older Central had saved it off (the key did nothing before 0.5.0, so that old "off" is reset once). Switching it on looks for a newer Central right away |
+| 0.6.0 | 2 Dec 2026 | Central updates ITSELF (feedback #14): the amber bar says "Install now", Central downloads the signed update, checks it, replaces itself and starts again (Windows: the Setup runs by itself). Older releases without update files: "Download" as before. Pictures dropped anywhere on the feedback form go to its screenshots (a picture dropped on a text field used to type its file path in) |
 
 ## Status
 
@@ -123,6 +124,33 @@ catalog (version and maker code checked, nothing installed).
   DAW is open. It is a warning, not a lock: on Windows a plug-in the DAW has loaded cannot be replaced (Central then
   says "is your DAW open?" and keeps the old copy).
 
+## Self-update (0.6.0, eifel-feedback #14)
+
+* Tauri's updater (`tauri-plugin-updater`, used from Rust only - the window has no updater permission). At start
+  (Settings > "Check at start") `central_update` asks
+  `https://github.com/ReckyReck/eifel-central/releases/download/central-update/latest.json`. If it names a newer
+  version: amber bar "... Central installs it itself and starts again" + **Install now** (`central_install_update`:
+  download with progress, signature check, replace, restart). If the updater cannot answer (no latest.json, offline):
+  the release list as in 0.5.x, **Download** only. A failed install falls back to Download and says why (Mac: keep
+  Central in Applications - it cannot replace itself from the disk image).
+* **Signature**: every update file is signed on GitHub with Recky's key; each Central checks it with the public key in
+  `tauri.conf.json > plugins.updater.pubkey` before installing. Nobody without the secret key can push an update.
+  - Secret key: `~/.tauri/eifel-central.key` on Recky's Mac (made 2 Dec with `npx @tauri-apps/cli@2 signer
+    generate`, portable Node in `~/.tauri-tools`), password in Recky's password manager. Both are also the repo
+    secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (Settings > Secrets and variables >
+    Actions). **Never lose or change them**: a Central signed with another key can not update the testers' copies
+    (they would have to install by hand once).
+  - "Build app" stops at once with a clear message if the secrets are missing.
+* **What a test release now carries**: the .dmg and the Setup.exe as before, plus `..._universal.app.tar.gz` (the Mac
+  update, both chips) and the two `.sig` files. The release job writes `latest.json` (version, date, URL + signature
+  for `darwin-aarch64`, `darwin-x86_64`, `windows-x86_64`) into the fixed pre-release **`central-update`** (created
+  by the first 0.6.0 run; do not delete it) - "latest" on GitHub would skip test releases, so a fixed place is used.
+* Windows: `installMode: passive` - the Setup shows a small progress window, needs no clicks and no UAC (Central is
+  installed for the user) and starts Central again. Mac: the .app is replaced where it is, then Central restarts.
+  macOS may ask for the keychain password once after an update (Central is not Developer-ID signed) for the GitHub
+  feedback connection: "Always Allow".
+* The first self-update can only start FROM 0.6.0: testers install 0.6.0 by hand (0.5.x shows "Download").
+
 ## Testers' requests in 0.5.0 (eifel-feedback #2 - #5)
 
 * **#2 INSTALL ALL** (header, left of UPDATE ALL): one dialog with every plug-in that is not on this computer yet,
@@ -183,7 +211,7 @@ catalog (version and maker code checked, nothing installed).
 ## Test release for testers
 
 github.com > eifel-central > Actions > "Build app" > Run workflow, tick **Publish a test release**. When it is green,
-the app is at <https://github.com/ReckyReck/eifel-central/releases> (pre-release `central-v0.5.2`, with the Mac
+the app is at <https://github.com/ReckyReck/eifel-central/releases> (pre-release `central-v0.6.0`, with the Mac
 `.dmg` and the Windows `_x64-setup.exe`); testers need no GitHub account. A version can only be published once – raise it for the next test build.
 
 ## Project layout
