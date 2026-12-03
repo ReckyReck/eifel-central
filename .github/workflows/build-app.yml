@@ -167,6 +167,8 @@ jobs:
           See the README for what this build can do.
           NOTES
 
+          # the Mac package holds two folders (dmg/ and macos/): all files into dist/ itself first
+          find dist -mindepth 2 -type f -exec mv {} dist/ \;
           # file names without spaces (the same names GitHub would give them), the Mac update with its version
           cd dist
           for f in *; do n="$(printf '%s' "$f" | tr ' ' '.')"; [ "$f" = "$n" ] || mv "$f" "$n"; done
