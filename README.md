@@ -29,7 +29,7 @@ Only needed the first time.
 
 ## Versions
 
-Current: **0.6.0** (alpha). Alpha numbers 0.MINOR.PATCH: PATCH = fixes only, MINOR = new features or look.
+Current: **0.6.1** (alpha). Alpha numbers 0.MINOR.PATCH: PATCH = fixes only, MINOR = new features or look.
 Version lives in three files and must match: `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `package.json`
 (plus the fallback in `src/main.ts`).
 
@@ -43,6 +43,7 @@ Version lives in three files and must match: `src-tauri/tauri.conf.json`, `src-t
 | 0.5.1 | 1 Dec 2026 | Fix (tester report): the feedback form could not be scrolled to the end and the system info box was squeezed to one line. Parts of a dialog no longer shrink; the form's middle scrolls, title and Send / Close stay visible |
 | 0.5.2 | 1 Dec 2026 | Fix (feedback #13): "Check at start" is ON after installing, also where an older Central had saved it off (the key did nothing before 0.5.0, so that old "off" is reset once). Switching it on looks for a newer Central right away |
 | 0.6.0 | 2 Dec 2026 | Central updates ITSELF (feedback #14): the amber bar says "Install now", Central downloads the signed update, checks it, replaces itself and starts again (Windows: the Setup runs by itself). Older releases without update files: "Download" as before. Pictures dropped anywhere on the feedback form go to its screenshots (a picture dropped on a text field used to type its file path in) |
+| 0.6.1 | 3 Dec 2026 | Fix (feedback #15): the footer said "Open: Logic Pro" although Logic was quit - helpers, services and login items inside Logic Pro.app that keep running counted as "Logic is open". Now only an app's own main program counts. First release that 0.6.0 can install by itself ("Install now") |
 
 ## Status
 
@@ -119,7 +120,7 @@ catalog (version and maker code checked, nothing installed).
   `Common Files\VST3`). `installed.json` forgets the plug-in.
 * **Settings > Uninstall all**: the same for every installed plug-in, one prompt for all.
 * **DAW check**: the footer shows "No DAW open" or "Open: Logic Pro" (checked every 5 seconds: Mac `ps`, Windows
-  `tasklist`; Logic, MainStage, GarageBand, Live, Cubase, Nuendo, WaveLab, Studio One, REAPER, Bitwig, Pro Tools,
+  `tasklist`; on the Mac only an app's main program `<Name>.app/Contents/MacOS/<program>` counts, not helpers inside it (0.6.1); Logic, MainStage, GarageBand, Live, Cubase, Nuendo, WaveLab, Studio One, REAPER, Bitwig, Pro Tools,
   FL Studio, Reason, DP, LUNA, Waveform, Ardour, Mixbus, Audition). The Update / Replace / Remove dialogs warn when a
   DAW is open. It is a warning, not a lock: on Windows a plug-in the DAW has loaded cannot be replaced (Central then
   says "is your DAW open?" and keeps the old copy).
@@ -211,7 +212,7 @@ catalog (version and maker code checked, nothing installed).
 ## Test release for testers
 
 github.com > eifel-central > Actions > "Build app" > Run workflow, tick **Publish a test release**. When it is green,
-the app is at <https://github.com/ReckyReck/eifel-central/releases> (pre-release `central-v0.6.0`, with the Mac
+the app is at <https://github.com/ReckyReck/eifel-central/releases> (pre-release `central-v0.6.1`, with the Mac
 `.dmg` and the Windows `_x64-setup.exe`); testers need no GitHub account. A version can only be published once – raise it for the next test build.
 
 ## Project layout

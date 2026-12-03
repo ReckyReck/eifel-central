@@ -73,10 +73,22 @@ pub fn daw_name(app: &str) -> Option<&'static str> {
     }).map(|(_, name)| *name)
 }
 
-/// Mac: the app a process belongs to - "/Applications/Logic Pro.app/Contents/MacOS/Logic Pro" -> "Logic Pro".
-/// Processes outside an app bundle are ignored.
+/// Mac: the app whose MAIN program this process is - "/Applications/Logic Pro.app/Contents/MacOS/Logic Pro" ->
+/// "Logic Pro". Only ".../<Name>.app/Contents/MacOS/<program>" counts, and only when that app is not inside another
+/// bundle: helpers, XPC services, login items and background agents that live inside "Logic Pro.app" and keep running
+/// after Logic is quit do NOT mean "Logic Pro is open" (feedback #15, 0.6.1 - the footer always said "Open: Logic Pro").
 pub fn app_of_mac_process(path: &str) -> Option<&str> {
-    path.split('/').find_map(|part| part.strip_suffix(".app"))
+    let (before, program) = path.split_once(".app/Contents/MacOS/")?;
+    if program.is_empty() || program.contains('/') {
+        return None; // something in a sub-folder of MacOS/, not the app's program
+    }
+    let name = before.rsplit('/').next().filter(|n| !n.is_empty())?;
+    let outside = &before[..before.len() - name.len()];
+    const BUNDLES: [&str; 8] = [".app/", ".xpc/", ".appex/", ".framework/", ".bundle/", ".plugin/", ".component/", ".vst3/"];
+    if BUNDLES.iter().any(|b| outside.contains(b)) {
+        return None; // a helper app inside another bundle
+    }
+    Some(name)
 }
 
 /// Windows: the program names in `tasklist /fo csv /nh` output ("Cubase14.exe","1234",...).
@@ -222,6 +234,24 @@ mod tests {
                   /Applications/Logic Pro.app/Contents/XPCServices/x.xpc/Contents/MacOS/x\n\
                   /Applications/Reasonable.app/Contents/MacOS/Reasonable\n/Applications/Safari.app/Contents/MacOS/Safari";
         assert_eq!(daws_in(ps.lines().filter_map(app_of_mac_process)), vec!["Ableton Live", "Logic Pro"]);
+
+        // feedback #15: Logic is QUIT, only its helpers / services / login items still run -> no DAW open
+        let logic_quit = "/sbin/launchd\n\
+            /Applications/Logic Pro.app/Contents/XPCServices/LogicXPC.xpc/Contents/MacOS/LogicXPC\n\
+            /Applications/Logic Pro.app/Contents/Library/LoginItems/Logic Pro Helper.app/Contents/MacOS/Logic Pro Helper\n\
+            /Applications/Logic Pro.app/Contents/Frameworks/MAFiles.framework/Versions/A/Helpers/Logic Pro Agent.app/Contents/MacOS/Logic Pro Agent\n\
+            /Applications/Logic Pro.app/Contents/PlugIns/Share.appex/Contents/MacOS/Share\n\
+            /Applications/Logic Pro.app/Contents/MacOS/Tools/logic-helper\n\
+            /Applications/Logic Pro.app/Contents/Resources/logic-daemon\n\
+            /System/Library/Frameworks/AudioToolbox.framework/AudioComponentRegistrar\n\
+            /Applications/Safari.app/Contents/MacOS/Safari";
+        assert!(daws_in(logic_quit.lines().filter_map(app_of_mac_process)).is_empty());
+        // ... and the same machine with Logic really open
+        let logic_open = format!("{logic_quit}\n/Applications/Logic Pro.app/Contents/MacOS/Logic Pro");
+        assert_eq!(daws_in(logic_open.lines().filter_map(app_of_mac_process)), vec!["Logic Pro"]);
+        assert_eq!(app_of_mac_process("/Applications/Cubase 14.app/Contents/MacOS/Cubase 14"), Some("Cubase 14"));
+        assert_eq!(app_of_mac_process("/Users/t/Applications/REAPER.app/Contents/MacOS/REAPER"), Some("REAPER"));
+        assert_eq!(app_of_mac_process("/Applications/Logic Pro.app/Contents/MacOS/"), None);
 
         let tasklist = "\"System Idle Process\",\"0\",\"Services\",\"0\",\"8 K\"\r\n\"Cubase14.exe\",\"4242\",\"Console\",\"1\",\"900,000 K\"\r\n\
                         \"Nuendo 13.exe\",\"1\",\"Console\",\"1\",\"1 K\"\r\n\"reaper.exe\",\"2\",\"Console\",\"1\",\"1 K\"\r\n\"explorer.exe\",\"3\",\"Console\",\"1\",\"1 K\"\r\n";

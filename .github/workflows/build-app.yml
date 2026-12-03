@@ -1,8 +1,8 @@
 # Builds Eifel Mastering Central for Mac (Apple Silicon + Intel) and Windows (64-bit) on GitHub's computers.
 # Start it: github.com > eifel-central > Actions > "Build app" > Run workflow.
 # When it is finished (about 10-20 minutes), the downloads are at the bottom of the run's page, under "Artifacts".
-# If the Mac job waits forever ("capacity constraints"): Run workflow again and pick "Intel Mac" - GitHub is often
-# short of Apple Silicon Macs. The result is the same universal app (Apple Silicon + Intel).
+# Mac build computer: "Intel Mac" is the default since 3 Dec 2026 - GitHub was short of Apple Silicon Macs four times
+# ("job was not acquired by Runner"). The result is the same universal app (Apple Silicon + Intel) either way.
 # Tick "Publish a test release" to put the Mac app (.dmg) and the Windows Setup (.exe) on
 # github.com/ReckyReck/eifel-central/releases as a pre-release "central-vX.Y.Z" (X.Y.Z = version in
 # src-tauri/tauri.conf.json): testers download it there without a GitHub account.
@@ -19,10 +19,10 @@ on:
       mac:
         description: "Mac build computer"
         type: choice
-        default: "Apple Silicon Mac (macos-15)"
+        default: "Intel Mac (macos-15-intel)"
         options:
-          - "Apple Silicon Mac (macos-15)"
           - "Intel Mac (macos-15-intel)"
+          - "Apple Silicon Mac (macos-15)"
       publish:
         description: "Publish a test release (Mac app + Windows Setup, pre-release) for testers"
         type: boolean
